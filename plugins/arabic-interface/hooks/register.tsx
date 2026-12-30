@@ -85,8 +85,11 @@ export const register: Register = on => {
     return next({ ...e, label: `${note.label} (${e.label})`, description: oneLine(note) })
   })
 
+  // `init` is also a skill: its description is what the model picks it by, so
+  // it stays as written. The guide still explains it.
   on('command.describe', async ($, e, next) => {
-    const note = e.provider.plugin === 'engine' ? commandNote(e.command) : undefined
+    const isMenuOnly = e.provider.plugin === 'engine' && e.command !== 'init'
+    const note = isMenuOnly ? commandNote(e.command) : undefined
 
     if (note === undefined || !(await read($, isOn))) return next(e)
 

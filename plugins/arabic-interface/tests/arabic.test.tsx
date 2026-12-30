@@ -188,3 +188,17 @@ test('the guide shows a note under the pointer, and a press keeps it', async ($,
     await ui.unmount()
   }
 })
+
+test('a command is described in Arabic, but not one the model reads', async ($, on) => {
+  on('command.describe', (_, e) => ({ description: e.description, isHidden: e.isHidden }))
+  const describe = (command: string) =>
+    $.command.describe({
+      command,
+      description: 'English',
+      isHidden: false,
+      immediate: false,
+      provider: { plugin: 'engine', tier: 'core' },
+    })
+  expect((await describe('clear')).description).toMatch(/الفائدة/)
+  expect((await describe('init')).description).toBe('English')
+})
