@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 
+import { settingNote } from '../hooks/notes'
 import { count, describeHint, describeStep, duration } from '../hooks/strings'
 
 const APPS = ['desktop', 'vscode', 'mobile'] as const
@@ -126,6 +127,7 @@ test('/arabic off gives every site back and is remembered', async ($, on) => {
   engine(on)
   mock.store(on)
   on('command.register', () => ({ value: { command: 'arabic' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('prompt.compose', () => ({ sections: [{ id: 'intro', text: 'x', scope: 'shared' }] }))
   const start = () => $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
@@ -143,4 +145,46 @@ test('/arabic off gives every site back and is remembered', async ($, on) => {
   const ui = await $.ui.mount({ ...ROW, surface: 'mobile' })
   expect(await ui.find({ type: 'Text', text: /engine/ })).toBeDefined()
   await ui.unmount()
+})
+
+const row = (key: string, value: boolean | string) => ({
+  key,
+  label: key,
+  kind: 'boolean' as const,
+  value,
+  provider: { plugin: 'engine', tier: 'core' as const },
+  isLocked: false,
+})
+const GUIDE_PANE = {
+  plugin: 'arabic-interface',
+  component: 'Pane',
+  requestId: 'arabic-guide',
+  props: {
+    title: 'x',
+    isFocused: false,
+    bodyColumns: 50,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 40 },
+    view: {},
+  },
+} as const
+
+test('the guide shows a note under the pointer, and a press keeps it', async ($, on) => {
+  on('config.list', () => ({ value: [row('theme', 'dark'), row('tips', true)] }))
+  for (const surface of ['terminal', ...APPS] as const) {
+    const ui = await $.ui.mount({ ...GUIDE_PANE, surface })
+    const card = async () =>
+      (await ui.findAll({ type: 'Box' })).find(
+        box => box.props.borderStyle === 'round' && box.text.includes(settingNote('theme')!.does),
+      )
+    expect((await card())?.props.display).toBe('none')
+    expect(JSON.stringify(await ui.drawn())).toMatch(/"hover":\{[^}]*note:theme[^}]*"display":"flex"|"hover":\{[^}]*"display":"flex"[^}]*note:theme/)
+    await ui.press({ key: 'note:theme' })
+    expect((await card())?.props.display).toBe('flex')
+    await ui.press({ key: 'note:theme' })
+    expect((await card())?.props.display).toBe('none')
+    // `model` is not a row of this menu, so it has no note.
+    expect(await ui.find({ key: 'note:model' })).toBeUndefined()
+    await ui.unmount()
+  }
 })

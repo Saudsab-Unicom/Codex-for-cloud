@@ -163,6 +163,7 @@ const HINTS: [RegExp, string][] = [
   [/^(\S+) to cycle$/, '$1 للتبديل'],
   [/^(\S+) to run in background$/, '$1 للتشغيل في الخلفية'],
   [/^accept edits on$/, 'قبول التعديلات مفعّل'],
+  [/^manual mode on$/, 'الوضع اليدوي مفعّل'],
   [/^plan mode on$/, 'وضع التخطيط مفعّل'],
   [/^auto mode on$/, 'الوضع التلقائي مفعّل'],
   [/^bypass permissions on$/, 'تجاوز الأذونات مفعّل'],
@@ -209,25 +210,6 @@ export const duration = (ms: number) => {
   ]
 
   return `استغرق ${parts.filter(Boolean).join(' و')}`
-}
-
-export const COMMANDS: Record<string, string> = {
-  help: 'المساعدة',
-  clear: 'محادثة جديدة',
-  compact: 'تلخيص المحادثة',
-  config: 'الإعدادات',
-  model: 'اختيار النموذج',
-  resume: 'متابعة محادثة سابقة',
-  cost: 'التكلفة',
-  usage: 'الاستخدام',
-  context: 'حجم السياق',
-  memory: 'الذاكرة',
-  permissions: 'الأذونات',
-  plugin: 'الإضافات',
-  mcp: 'خوادم MCP',
-  init: 'تهيئة المشروع',
-  login: 'تسجيل الدخول',
-  logout: 'تسجيل الخروج',
 }
 
 export const PLACEHOLDER = 'جرّب: "اشرح لي هذا المشروع"'

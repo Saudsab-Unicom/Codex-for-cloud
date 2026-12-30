@@ -1,7 +1,19 @@
 import { atom, memberOf, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
+import {
+  COMMAND_NOTES,
+  GUIDE,
+  SETTINGS,
+  commandNote,
+  describeValue,
+  oneLine,
+  settingNote,
+} from './notes'
+import type { Note } from './notes'
 import * as ar from './strings'
+
+const PANE = 'arabic-guide'
 
 const isOn = atom({ plugin: 'arabic-interface', key: 'isOn' } as const, true)
 const isOpen = atom({ plugin: 'arabic-interface', key: 'isOpen' } as const, false)
@@ -9,6 +21,8 @@ const isOpen = atom({ plugin: 'arabic-interface', key: 'isOpen' } as const, fals
 const setOn = async ($: EngineInterface, value: boolean) => {
   await update($, isOn, () => value)
   await $.store.set('isOn', value)
+  $.ui.invalidate('config.describe')
+  $.ui.invalidate('command.describe')
 }
 
 export const register: Register = on => {
@@ -17,14 +31,25 @@ export const register: Register = on => {
     await update($, isOn, () => saved !== false)
     await $.command.register({
       name: 'arabic',
-      description: 'الواجهة العربية: تشغيل أو إيقاف (on / off)',
+      description: 'الواجهة العربية: دليل الخيارات (guide)، أو تشغيل وإيقاف (on / off)',
     })
+    // Shown once by itself, so a newcomer learns that it is there.
+    if (saved !== false && (await $.store.get('isGuideSeen')) !== true) {
+      const { isPlaced } = await $.ui.open({ id: PANE, title: GUIDE.title })
+      if (isPlaced) await $.store.set('isGuideSeen', true)
+    }
 
     return next(e)
   })
 
   on('command.run', { command: 'arabic' }, async ($, e) => {
     const asked = e.args.trim().toLowerCase()
+
+    if (asked === 'guide' || asked === 'دليل') {
+      const { isPlaced } = await $.ui.open({ id: PANE, title: GUIDE.title })
+
+      return { text: isPlaced ? GUIDE.opened : GUIDE.unplaced }
+    }
     const value =
       asked === 'on' ? true : asked === 'off' ? false : !(await read($, isOn))
     await setOn($, value)
@@ -47,6 +72,98 @@ export const register: Register = on => {
         { id: 'arabic-interface:reply', text: ar.REPLY_IN_ARABIC, scope: 'session' },
       ],
     }
+  })
+
+  // The `/config` menu's own rows: an Arabic name, the English one kept beside
+  // it for searching, and the note as its help
+  // text. The menu draws no help text for these rows today; the guide does.
+  on('config.describe', async ($, e, next) => {
+    const note = settingNote(e.key)
+
+    if (note === undefined || !(await read($, isOn))) return next(e)
+
+    return next({ ...e, label: `${note.label} (${e.label})`, description: oneLine(note) })
+  })
+
+  on('command.describe', async ($, e, next) => {
+    const note = e.provider.plugin === 'engine' ? commandNote(e.command) : undefined
+
+    if (note === undefined || !(await read($, isOn))) return next(e)
+
+    return next({ ...e, description: oneLine(note) })
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const values = new Map((await $.config.list()).map(row => [row.key, row.value]))
+
+    const drawRow = async (id: string, note: Note, name: string, value?: string) => {
+      const scope = `note:${id}`.slice(0, 64)
+      const open = memberOf(isOpen, { requestId: scope })
+      const isShown = await read($, open)
+
+      return (
+        <Box flexDirection="column">
+          <Box flexDirection="row-reverse" gap={2}>
+            <Text dir="rtl">
+              <Text weight="semibold">{note.label}</Text>
+              {value !== undefined && <Text dimColor>{`: ${value}`}</Text>}
+            </Text>
+            <Box flexShrink={0} hover={{ scope }}>
+              <Button key={scope} plain dimColor onPress={() => update($, open, was => !was)}>
+                {GUIDE.note}
+              </Button>
+            </Box>
+          </Box>
+          <Box
+            flexDirection="column"
+            borderStyle="round"
+            borderColor="promptBorder"
+            paddingX={1}
+            display={isShown ? 'flex' : 'none'}
+            {...(isShown ? {} : { hover: { scope, display: 'flex' as const } })}
+          >
+            <Text dir="rtl">{GUIDE.does + note.does}</Text>
+            <Text dir="rtl">{GUIDE.helps + note.helps}</Text>
+            <Text dimColor>{name}</Text>
+          </Box>
+        </Box>
+      )
+    }
+
+    const sections = await Promise.all(
+      SETTINGS.map(async section => ({
+        title: section.title,
+        rows: await Promise.all(
+          Object.entries(section.notes)
+            // A row this build or account does not have is not explained.
+            .filter(([key]) => values.has(key))
+            .map(([key, note]) => drawRow(key, note, key, describeValue(values.get(key)))),
+        ),
+      })),
+    )
+    const commands = await Promise.all(
+      Object.entries(COMMAND_NOTES).map(([name, note]) => drawRow(`/${name}`, note, `/${name}`)),
+    )
+
+    return (
+      <Box flexDirection="column" gap={1}>
+        <Text dir="rtl">{GUIDE.intro}</Text>
+        <Text dir="rtl" dimColor>
+          {GUIDE.change}
+        </Text>
+        {[...sections, { title: GUIDE.commands, rows: commands }]
+          .filter(section => section.rows.length > 0)
+          .map(section => (
+            <Box flexDirection="column">
+              <Text dir="rtl" weight="bold" color="claude">
+                {section.title}
+              </Text>
+              {section.rows}
+            </Box>
+          ))}
+      </Box>
+    )
   })
 
   // A call's row in Arabic. The terminal keeps its full row under ctrl+o; the
@@ -167,10 +284,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'CommandRow' }, async ($, e, next) => {
-    const label =
-      e.props.source === 'builtin' && Object.hasOwn(ar.COMMANDS, e.props.name)
-        ? ar.COMMANDS[e.props.name]
-        : undefined
+    const label = e.props.source === 'builtin' ? commandNote(e.props.name)?.label : undefined
 
     if (label === undefined || !(await read($, isOn))) return next(e)
     const { Text } = $.ui.resolve(e)
