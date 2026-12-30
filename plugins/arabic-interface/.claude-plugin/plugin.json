@@ -1,0 +1,7 @@
+{
+  "name": "arabic-interface",
+  "version": "0.1.0",
+  "description": "واجهة عربية لـ Claude Code: صفوف الأدوات والحالة والتلميحات بالعربية ومن اليمين لليسار. Arabic, right-to-left interface text for Claude Code.",
+  "license": "Apache-2.0",
+  "types": "./types/index.d.ts"
+}
